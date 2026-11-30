@@ -2031,24 +2031,45 @@ function insertTaskItem(){
     node.classList.remove('task-item');
     var oldBox = node.querySelector(':scope > .box');
     if (oldBox) oldBox.remove();
+    // 去掉方框后残留的前导空格占位
+    var ft = node.firstChild;
+    if (ft && ft.nodeType === 3){
+      var clean = (ft.textContent || '').replace(/^\u00A0+/, '');
+      if (clean) ft.textContent = clean; else ft.remove();
+    }
+    if (!node.textContent.replace(/\u00A0/g, '').trim() && !node.querySelector('br')){
+      node.appendChild(document.createElement('br'));
+    }
+    if (!node.className) node.removeAttribute('class');
   } else {
     node.classList.add('task-item');
+    // 空段落里的 br 用空格占位替代
+    var head = node.firstChild;
+    if (head && head.tagName === 'BR') head.remove();
     var box = document.createElement('span');
     box.className = 'box';
     box.contentEditable = 'false';
     node.insertBefore(box, node.firstChild);
-    // 光标定位到方框后面的可编辑位置
+    // 方框后补一个空格占位，保证有可编辑位置
     var after = box.nextSibling;
+    var nbspNode = null;
+    if (!after){
+      nbspNode = document.createTextNode('\u00A0');
+      node.appendChild(nbspNode);
+      after = nbspNode;
+    } else if (after.nodeType === 1 && after.tagName === 'BR'){
+      after.remove();
+      nbspNode = document.createTextNode('\u00A0');
+      node.appendChild(nbspNode);
+      after = nbspNode;
+    }
+    // 光标定位到方框后面的可编辑位置
     var r2 = document.createRange();
-    if (after && after.nodeType === 3){
-      r2.setStart(after, 0);
-    } else if (after){
+    if (after.nodeType === 3){
+      r2.setStart(after, after === nbspNode ? 1 : 0);
+    } else {
       r2.selectNodeContents(after);
       r2.collapse(true);
-    } else {
-      var nb = document.createTextNode('\u00A0');
-      node.appendChild(nb);
-      r2.setStart(nb, 1);
     }
     r2.collapse(true);
     sel.removeAllRanges();
