@@ -2028,19 +2028,7 @@ function insertTaskItem(){
 
   // 已经是待办项 → 取消；不是 → 变成待办项
   if (node.classList.contains('task-item')) {
-    node.classList.remove('task-item');
-    var oldBox = node.querySelector(':scope > .box');
-    if (oldBox) oldBox.remove();
-    // 去掉方框后残留的前导空格占位
-    var ft = node.firstChild;
-    if (ft && ft.nodeType === 3){
-      var clean = (ft.textContent || '').replace(/^\u00A0+/, '');
-      if (clean) ft.textContent = clean; else ft.remove();
-    }
-    if (!node.textContent.replace(/\u00A0/g, '').trim() && !node.querySelector('br')){
-      node.appendChild(document.createElement('br'));
-    }
-    if (!node.className) node.removeAttribute('class');
+    untoggleTaskItem(node);
   } else {
     node.classList.add('task-item');
     // 空段落里的 br 用空格占位替代
@@ -2110,6 +2098,40 @@ function removeTaskItem(item){
     r.collapse(false);
     sel.removeAllRanges(); sel.addRange(r);
   }
+}
+/* 去掉待办方框与标记，保留文字为普通段落 */
+function untoggleTaskItem(item){
+  item.classList.remove('task-item');
+  var oldBox = item.querySelector(':scope > .box');
+  if (oldBox) oldBox.remove();
+  var ft = item.firstChild;
+  if (ft && ft.nodeType === 3){
+    var clean = (ft.textContent || '').replace(/^\u00A0+/, '');
+    if (clean) ft.textContent = clean; else ft.remove();
+  }
+  if (!item.textContent.replace(/\u00A0/g, '').trim() && !item.querySelector('br')){
+    item.appendChild(document.createElement('br'));
+  }
+  if (!item.className) item.removeAttribute('class');
+}
+/* 光标是否位于待办行首（方框之后、第一个文字之前） */
+function isCaretAtTaskStart(item, sel){
+  if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+  var range = sel.getRangeAt(0);
+  var box = item.querySelector(':scope > .box');
+  var editable = [];
+  Array.from(item.childNodes).forEach(function(n){
+    if (box && n === box) return;
+    if (n.nodeType === 3) editable.push(n);
+  });
+  if (editable.length === 0) return true;
+  var first = editable[0];
+  if (range.startContainer === first){
+    var leadNbsp = (first.textContent.match(/^\u00A0*/) || [''])[0].length;
+    return range.startOffset <= leadNbsp;
+  }
+  if (range.startContainer === box || range.startContainer === item) return true;
+  return false;
 }
 /* ================= 编辑弹窗 ================= */
 function openEditor(mode, noteId){
@@ -3086,10 +3108,23 @@ function bind(){
       return;
     }
 
-    // 空待办（文字已删光）按退格/删除，整块移除待办行和方框
+    // 空待办：退格/删除整块移除待办行和方框
     if ((e.key === 'Backspace' || e.key === 'Delete') && taskItem && taskPlainText(taskItem) === ''){
       e.preventDefault();
       removeTaskItem(taskItem);
+      return;
+    }
+    // 有文字的待办：光标在行首按退格，去掉方框、保留文字为普通段落
+    if (e.key === 'Backspace' && taskItem && isCaretAtTaskStart(taskItem, sel)){
+      e.preventDefault();
+      var item = taskItem;
+      untoggleTaskItem(item);
+      var r3 = document.createRange();
+      var ft3 = item.firstChild;
+      if (ft3 && ft3.nodeType === 3){ r3.setStart(ft3, 0); }
+      else { r3.selectNodeContents(item); }
+      r3.collapse(true);
+      sel.removeAllRanges(); sel.addRange(r3);
     }
   });
 
